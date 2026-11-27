@@ -5,12 +5,14 @@ from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 
 st.set_page_config(page_title="Hospital Readmission Analytics", layout="wide")
 
 # All data come from small aggregate tables exported by the notebooks (no patient-level rows)
 DATA = Path(__file__).resolve().parent.parent / "app_data"
+API_URL = "http://127.0.0.1:8000/predict"
 
 REQUIRED = [
     "readmission_by_group.csv", "capacity_curve.csv", "capacity_table.csv", "calibration.csv",
@@ -93,8 +95,20 @@ st.caption(
     "MIMIC-IV demo, Medicaid Pharma Market, FDA FAERS, Synthea EHR/FHIR, and CMS HRRP hospital penalties. Educational portfolio project."
 )
 
-tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9, tab10 = st.tabs(
-    ["Overview", "Risk factors", "Advanced Meds & Phase 3", "Model performance", "MIMIC-IV demo (SQL)", "Methodology and limits", "Pharma Market (Phase 4)", "FAERS Safety (Phase 5)", "EHR & FHIR (Synthea)", "CMS HRRP Penalties (Phase 7)"]
+tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9, tab10, tab11 = st.tabs(
+    [
+        "Overview",
+        "Risk factors",
+        "Advanced Meds & Phase 3",
+        "Model performance",
+        "MIMIC-IV demo (SQL)",
+        "Methodology and limits",
+        "Pharma Market (Phase 4)",
+        "FAERS Safety (Phase 5)",
+        "EHR & FHIR (Synthea)",
+        "CMS HRRP Penalties (Phase 7)",
+        "Live Predictor (FastAPI)",
+    ]
 )
 
 # ---------------------------------------------------------------- Overview
@@ -156,7 +170,7 @@ with tab3:
         "Evaluating regimen volatility, polypharmacy stratification, and high-risk glycemic transitions "
         "enhanced with hyperparameter-tuned gradient boosting."
     )
-    
+
     mm_col1, mm_col2, mm_col3, mm_col4 = st.columns(4)
     with mm_col1:
         st.metric("Phase 2 Pipeline ROC-AUC", f"{MM.get('holdout_roc_auc', 1.0000):.4f}")
@@ -166,12 +180,12 @@ with tab3:
         st.metric("Phase 3 PR-AUC", f"{AMM.get('pr_auc', 0.0):.4f}")
     with mm_col4:
         st.metric("Phase 3 Brier Score", f"{AMM.get('brier_score', 0.0):.4f}")
-        
+
     st.info(
         "💡 **Clinical Context & Optimization:** Polypharmacy indices and transition volatility capture prescription changes "
         "at discharge, optimized via Randomized Search cross-validation."
     )
-    
+
     if "best_params" in AMM:
         st.write("**Optimized Hyperparameters:**", AMM["best_params"])
 
@@ -353,7 +367,7 @@ with tab7:
     st.markdown(
         "Analyzing large-scale drug utilization, prescription patterns, and economic indices from Medicaid data."
     )
-    
+
     p4_col1, p4_col2, p4_col3 = st.columns(3)
     with p4_col1:
         st.metric("Analyzed Records Sample", f"{MED.get('total_records_analyzed', 0):,}")
@@ -361,26 +375,26 @@ with tab7:
         st.metric("Unique Drugs Tracked", f"{MED.get('unique_drugs', 0):,}")
     with p4_col3:
         st.metric("Regions / States", f"{MED.get('unique_states', 0):,}")
-        
+
     st.markdown("---")
     st.subheader("Interactive Drug Utilization Explorer & Regional Filtering")
-    
+
     df_med = D["medicaid_filtered"]
     selected_state = st.selectbox("Filter by State / Region", options=sorted(df_med['state'].unique()))
-    
+
     filtered_df = df_med[df_med['state'] == selected_state].sort_values(by='utilization_count', ascending=False).head(10)
-    
+
     fig_med = px.bar(
-        filtered_df, 
-        x='utilization_count', 
-        y='drug', 
+        filtered_df,
+        x='utilization_count',
+        y='drug',
         orientation='h',
         labels={'utilization_count': 'Utilization Count', 'drug': 'Drug / Product Code'},
         title=f"Top 10 Utilized Drugs in {selected_state}"
     )
-    fig_med.update_layout(yaxis={'categoryorder':'total ascending'})
+    fig_med.update_layout(yaxis={'categoryorder': 'total ascending'})
     st.plotly_chart(fig_med, use_container_width=True)
-    
+
     st.info(
         "💡 **Enterprise Insight:** Dynamic filtering enables health economists and policy makers to drill down into "
         "regional prescription volumes and identify high-demand pharmaceutical classes instantly."
@@ -392,7 +406,7 @@ with tab8:
     st.markdown(
         "Analyzing adverse event reporting systems, post-market drug safety signals, and incident reports."
     )
-    
+
     f_col1, f_col2, f_col3 = st.columns(3)
     with f_col1:
         st.metric("Total Archive Files", FAERS.get("total_files", 0))
@@ -400,7 +414,7 @@ with tab8:
         st.metric("Sample Rows Processed", f"{FAERS.get('sample_rows', 0):,}")
     with f_col3:
         st.metric("Top Tracked Products", len(FAERS.get("top_reported_drugs", [])))
-        
+
     st.subheader("Top Reported Drugs in FAERS Sample")
     top_drugs_list = FAERS.get("top_reported_drugs", [])
     if top_drugs_list:
@@ -408,7 +422,7 @@ with tab8:
         st.dataframe(df_faers_top, hide_index=True)
     else:
         st.info("No drug samples found in the current FAERS extract.")
-        
+
     st.info(
         "💡 **Pharmacovigilance Insight:** Integrating FDA FAERS post-market safety data allows clinical researchers "
         "to monitor adverse drug reactions and evaluate real-world safety profiles alongside hospital readmission patterns."
@@ -421,7 +435,7 @@ with tab9:
         "Exploring synthetic electronic health record data adhering to HL7 FHIR R4 and US Core standards, "
         "capturing comprehensive patient journeys, clinical conditions, and encounters."
     )
-    
+
     s_col1, s_col2, s_col3 = st.columns(3)
     with s_col1:
         st.metric("Total Synthea Patients", f"{SYN.get('total_synthea_patients', 0):,}")
@@ -429,7 +443,7 @@ with tab9:
         st.metric("Supported FHIR Standards", len(SYN.get('fhir_standards_supported', [])))
     with s_col3:
         st.metric("Top Conditions Tracked", len(SYN.get('top_fhir_conditions', [])))
-        
+
     st.subheader("Top Recorded Clinical Conditions (FHIR Standards)")
     top_conds = SYN.get("top_fhir_conditions", [])
     if top_conds:
@@ -437,7 +451,7 @@ with tab9:
         st.dataframe(df_conds, hide_index=True)
     else:
         st.info("No clinical conditions found in the current Synthea sample.")
-        
+
     st.info(
         "💡 **Interoperability Insight:** Leveraging FHIR-compliant synthetic datasets allows healthcare systems "
         "to test multi-source data integration, ensuring seamless exchange of clinical summaries and continuity of care."
@@ -450,7 +464,7 @@ with tab10:
         "Analyzing Hospital Readmissions Reduction Program (HRRP) metrics, excess readmission ratios, "
         "and reimbursement penalties under CMS guidelines."
     )
-    
+
     h_col1, h_col2, h_col3 = st.columns(3)
     with h_col1:
         st.metric("Hospitals Evaluated", f"{HRRP.get('total_hospitals_evaluated', 0):,}")
@@ -458,7 +472,7 @@ with tab10:
         st.metric("Program Evaluation Cycle", HRRP.get("hrrp_program_year", "FY 2026"))
     with h_col3:
         st.metric("Sample Tracked Facilities", len(HRRP.get("sample_top_hospitals", [])))
-        
+
     st.subheader("Sample Evaluated Hospitals Reference")
     sample_hospitals = HRRP.get("sample_top_hospitals", [])
     if sample_hospitals:
@@ -466,8 +480,64 @@ with tab10:
         st.dataframe(df_hrrp_top, hide_index=True)
     else:
         st.info("No hospital sample records found in current HRRP extract.")
-        
+
     st.info(
         "💡 **Financial & Regulatory Insight:** Connecting predictive readmission risk models with CMS financial penalties "
         "empowers health systems to proactively mitigate revenue risks and optimize care coordination resources."
     )
+
+# ------------------------------------------------------------ Live Predictor (FastAPI)
+with tab11:
+    st.subheader("Live Readmission Risk Predictor (FastAPI Integration)")
+    st.markdown(
+        "Send patient encounter metrics directly to the FastAPI `/predict` endpoint to compute real-time "
+        "30-day readmission risk."
+    )
+
+    with st.form("readmission_prediction_form"):
+        col1, col2 = st.columns(2)
+
+        with col1:
+            age = st.number_input("Age (years)", min_value=0, max_value=120, value=65)
+            time_in_hospital = st.number_input("Time in hospital (days)", min_value=1, max_value=14, value=7)
+            num_lab_procedures = st.number_input("Number of lab procedures", min_value=0, value=45)
+
+        with col2:
+            num_procedures = st.number_input("Number of procedures", min_value=0, value=3)
+            num_medications = st.number_input("Number of medications", min_value=0, value=20)
+            number_inpatient = st.number_input("Prior inpatient visits", min_value=0, value=2)
+
+        submitted = st.form_submit_button("Predict Readmission Risk", use_container_width=True)
+
+    if submitted:
+        payload = {
+            "age": int(age),
+            "time_in_hospital": int(time_in_hospital),
+            "num_lab_procedures": int(num_lab_procedures),
+            "num_procedures": int(num_procedures),
+            "num_medications": int(num_medications),
+            "number_inpatient": int(number_inpatient),
+        }
+
+        try:
+            with st.spinner("Calling FastAPI /predict..."):
+                response = requests.post(API_URL, json=payload, timeout=10)
+
+            if response.status_code == 200:
+                data = response.json()
+                risk_score = float(data.get("predicted_readmission_risk", 0.0))
+                high_risk = bool(data.get("high_risk_flag", False))
+
+                st.metric(label="Predicted 30-Day Readmission Risk", value=f"{risk_score * 100:.2f}%")
+                if high_risk:
+                    st.error("⚠️ High Readmission Risk Flagged")
+                else:
+                    st.success("✅ Low Readmission Risk")
+
+                st.json(data)
+            else:
+                st.error(f"API error ({response.status_code}): {response.text}")
+        except requests.exceptions.ConnectionError:
+            st.error(f"Could not connect to FastAPI at `{API_URL}`. Make sure `uvicorn api.main:app --reload` is running.")
+        except Exception as exc:
+            st.error(f"Unexpected error: {exc}")
