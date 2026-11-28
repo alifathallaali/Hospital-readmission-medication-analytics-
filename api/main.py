@@ -9,13 +9,16 @@ import os
 app = FastAPI(
     title="PharmaLens Readmission & Clinical Intelligence API",
     version="2.1.0",
-    description="Production-grade FastAPI backend integrated with ML model and CORS enabled for Next.js."
+    description="Production-grade FastAPI backend integrated with ML model and CORS enabled for Next.js and Streamlit."
 )
 
-# 🌐 إعدادات الـ CORS للسماح لتطبيق Next.js بالاتصال بالسيرفر
+# 🌐 إعدادات الـ CORS للسماح لتطبيق Streamlit Cloud و Next.js والتطوير المحلي بالاتصال بالسيرفر
 origins = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    "http://localhost:8501",
+    "http://127.0.0.1:8501",
+    "https://alifathallaali-hospital-readmission-medication-a-apphome-rjqfxi.streamlit.app",
 ]
 
 app.add_middleware(

@@ -12,7 +12,8 @@ st.set_page_config(page_title="Hospital Readmission Analytics", layout="wide")
 
 # All data come from small aggregate tables exported by the notebooks (no patient-level rows)
 DATA = Path(__file__).resolve().parent.parent / "app_data"
-API_URL = "http://127.0.0.1:8000/predict"
+DEFAULT_API_URL = "http://127.0.0.1:8000/predict"
+API_URL = st.secrets.get("API_URL", DEFAULT_API_URL)
 
 REQUIRED = [
     "readmission_by_group.csv", "capacity_curve.csv", "capacity_table.csv", "calibration.csv",
@@ -521,7 +522,7 @@ with tab11:
 
         try:
             with st.spinner("Calling FastAPI /predict..."):
-                response = requests.post(API_URL, json=payload, timeout=10)
+                response = requests.post(API_URL, json=payload, timeout=60)
 
             if response.status_code == 200:
                 data = response.json()
@@ -538,6 +539,6 @@ with tab11:
             else:
                 st.error(f"API error ({response.status_code}): {response.text}")
         except requests.exceptions.ConnectionError:
-            st.error(f"Could not connect to FastAPI at `{API_URL}`. Make sure `uvicorn api.main:app --reload` is running.")
+            st.error(f"Could not connect to FastAPI at `{API_URL}`. Make sure the API server is running or `API_URL` is set in Streamlit Secrets.")
         except Exception as exc:
             st.error(f"Unexpected error: {exc}")
